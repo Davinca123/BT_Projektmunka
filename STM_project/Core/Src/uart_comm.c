@@ -164,3 +164,49 @@ void UartComm_ResetStepLogs(void) {
 	s_step_log_count = 0u;
 	s_step_log_head = 0u;
 }
+
+#define STEP_LOGS_PER_HOUR   6u // One step record every 10 min
+
+void UartComm_GetStats(LogStats_t *stats) {
+	if (stats == NULL) {
+		return;
+	}
+
+	// Steps in the last hour: newest running total minus the total one hour (6 records) earlier.
+	// The totals start at 0 at power-on, so with fewer records the newest total is the value itself.
+	stats->steps_last_hour = 0u;
+	if (s_step_log_count > 0u) {
+		uint16_t newest = (uint16_t) ((s_step_log_head + MAX_STEP_LOGS - 1u) % MAX_STEP_LOGS);
+		uint32_t hour_ago = 0u;
+		if (s_step_log_count > STEP_LOGS_PER_HOUR) {
+			hour_ago = s_step_logs[(newest + MAX_STEP_LOGS - STEP_LOGS_PER_HOUR) % MAX_STEP_LOGS].value;
+		}
+		stats->steps_last_hour = s_step_logs[newest].value - hour_ago;
+	}
+
+	// Heart rate: min / max / average of all records, and the newest record
+	stats->hr_count = s_hr_log_count;
+	stats->hr_min = 0u;
+	stats->hr_max = 0u;
+	stats->hr_avg = 0u;
+	stats->hr_last = 0u;
+	if (s_hr_log_count > 0u) {
+		uint32_t sum = 0u;
+		uint32_t min = UINT32_MAX;
+		uint32_t max = 0u;
+		for (uint16_t i = 0u; i < s_hr_log_count; i++) {
+			uint32_t bpm = s_hr_logs[i].value;
+			sum += bpm;
+			if (bpm < min) {
+				min = bpm;
+			}
+			if (bpm > max) {
+				max = bpm;
+			}
+		}
+		stats->hr_min = (uint8_t) min;
+		stats->hr_max = (uint8_t) max;
+		stats->hr_avg = (uint8_t) ((sum + (s_hr_log_count / 2u)) / s_hr_log_count); // rounded
+		stats->hr_last = (uint8_t) s_hr_logs[(s_hr_log_head + MAX_HR_LOGS - 1u) % MAX_HR_LOGS].value;
+	}
+}
