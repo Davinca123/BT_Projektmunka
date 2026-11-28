@@ -712,10 +712,25 @@ void StartDisplayTask(void *argument) {
 	s_disp_msg_t msg;
 	/* Infinite loop */
 	for (;;) {
+		uint32_t timeout = DISPLAY_REFRESH_MS; // Max. sleep until the next redraw
+
 		switch (display_mode) {
-		case DISP_MODE_CLOCK:
-			render_clock_frame();
+		case DISP_MODE_CLOCK: {
+			RTC_TimeTypeDef time = { 0 };
+			RTC_DateTypeDef date = { 0 };
+
+			// GetDate must follow GetTime (it unlocks the RTC shadow registers)
+			HAL_RTC_GetTime(&hrtc, &time, RTC_FORMAT_BIN);
+			HAL_RTC_GetDate(&hrtc, &date, RTC_FORMAT_BIN);
+			render_clock_frame(date.Year, date.Month, date.Date, time.Hours,
+					time.Minutes, time.Seconds);
+
+			// Wake up right after the next RTC second, so no second is skipped on the display
+			// (SubSeconds counts down from SecondFraction to 0 within each second)
+			timeout = ((time.SubSeconds * 1000u) / (time.SecondFraction + 1u))
+					+ 1u;
 			break;
+		}
 
 		case DISP_MODE_STEP_COUNTER:
 			render_step_counter_frame(step_count);
@@ -731,7 +746,6 @@ void StartDisplayTask(void *argument) {
 
 		// Sleep until a message arrives (or the refresh period elapses, e.g. for the clock),
 		// then process every pending message before the next redraw
-		uint32_t timeout = DISPLAY_REFRESH_MS;
 		while (osMessageQueueGet(displayQueueHandle, &msg, NULL, timeout)
 				== osOK) {
 			switch (msg.type) {

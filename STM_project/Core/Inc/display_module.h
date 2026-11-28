@@ -33,7 +33,8 @@ typedef struct {
 
 extern void pixel_draw_handler(UG_S16 x, UG_S16 y, UG_COLOR color);
 extern void display_graphics_init(void);
-extern void render_clock_frame(void);
+extern void render_clock_frame(uint8_t year, uint8_t month, uint8_t day,
+                               uint8_t hours, uint8_t minutes, uint8_t seconds);
 extern void render_step_counter_frame(uint32_t step_count);
 extern void render_pulse_meter_frame(uint8_t bpm);
 extern void render_sample_screen(void);
