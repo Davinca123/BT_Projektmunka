@@ -5,6 +5,12 @@ Debug/
 Release/
 build/
 
+# Python / PyInstaller build output (publish the .exe as a release asset instead)
+*.exe
+Python_GUI/build/
+Python_GUI/dist/
+__pycache__/
+
 # OS specific files
 .DS_Store
 Thumbs.db

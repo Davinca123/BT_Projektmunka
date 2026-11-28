@@ -65,11 +65,11 @@ DMA_HandleTypeDef hdma_usart2_rx;
 /* Definitions for defaultTask */
 osThreadId_t defaultTaskHandle;
 const osThreadAttr_t defaultTask_attributes = { .name = "defaultTask",
-		.stack_size = 128 * 4, .priority = (osPriority_t) osPriorityNormal, };
+		.stack_size = 256 * 4, .priority = (osPriority_t) osPriorityNormal, };
 /* Definitions for MeasureManagerT */
 osThreadId_t MeasureManagerTHandle;
 const osThreadAttr_t MeasureManagerT_attributes = { .name = "MeasureManagerT",
-		.stack_size = 128 * 4, .priority = (osPriority_t) osPriorityNormal, };
+		.stack_size = 256 * 4, .priority = (osPriority_t) osPriorityNormal, };
 /* Definitions for DisplayTask */
 osThreadId_t DisplayTaskHandle;
 const osThreadAttr_t DisplayTask_attributes =
