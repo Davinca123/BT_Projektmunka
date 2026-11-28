@@ -14,9 +14,11 @@ static uint8_t s_rx_index = 0u;
 
 static LogRecord_t s_step_logs[MAX_STEP_LOGS];
 static uint16_t s_step_log_count = 0u;
+static uint16_t s_step_log_head = 0u; // Ring buffer write pointer: index of the next record
 
 static LogRecord_t s_hr_logs[MAX_HR_LOGS];
 static uint16_t s_hr_log_count = 0u;
+static uint16_t s_hr_log_head = 0u;   // Ring buffer write pointer: index of the next record
 
 uint8_t g_uart_rx_char[1u] = { 0u };
 volatile uint8_t gb_flags = 0u;
@@ -67,9 +69,11 @@ static void handle_req_all(void) {
 	int len = 0;
 
 	for (uint16_t i = 0u; i < s_hr_log_count; i++) {
+		// Oldest record first: when the buffer is full, it is at the write pointer
+		uint16_t idx = (uint16_t) ((((s_hr_log_count < MAX_HR_LOGS) ? 0u : s_hr_log_head) + i) % MAX_HR_LOGS);
 		len = snprintf((char*) s_tx_buff, sizeof(s_tx_buff),
-				"%lu-%02u:%02u:%02u%s", s_hr_logs[i].value, s_hr_logs[i].hours,
-				s_hr_logs[i].minutes, s_hr_logs[i].seconds,
+				"%lu-%02u:%02u:%02u%s", s_hr_logs[idx].value, s_hr_logs[idx].hours,
+				s_hr_logs[idx].minutes, s_hr_logs[idx].seconds,
 				(i < (s_hr_log_count - 1u)) ? "," : ";");
 		HAL_UART_Transmit(&huart2, s_tx_buff, (uint16_t) len, HAL_MAX_DELAY);
 	}
@@ -78,10 +82,12 @@ static void handle_req_all(void) {
 	}
 
 	for (uint16_t i = 0u; i < s_step_log_count; i++) {
+		// Oldest record first: when the buffer is full, it is at the write pointer
+		uint16_t idx = (uint16_t) ((((s_step_log_count < MAX_STEP_LOGS) ? 0u : s_step_log_head) + i) % MAX_STEP_LOGS);
 		len = snprintf((char*) s_tx_buff, sizeof(s_tx_buff),
-				"%lu-%02u:%02u:%02u%s", s_step_logs[i].value,
-				s_step_logs[i].hours, s_step_logs[i].minutes,
-				s_step_logs[i].seconds,
+				"%lu-%02u:%02u:%02u%s", s_step_logs[idx].value,
+				s_step_logs[idx].hours, s_step_logs[idx].minutes,
+				s_step_logs[idx].seconds,
 				(i < (s_step_log_count - 1u)) ? "," : ";");
 		HAL_UART_Transmit(&huart2, s_tx_buff, (uint16_t) len, HAL_MAX_DELAY);
 	}
@@ -121,36 +127,40 @@ void UartComm_Process(void) {
 	}
 }
 
-static void record_log(LogRecord_t *buf, uint16_t *count, uint16_t max_len,
-		uint32_t val) {
+static void record_log(LogRecord_t *buf, uint16_t *count, uint16_t *head,
+		uint16_t max_len, uint32_t val) {
 	RTC_TimeTypeDef time_now = { 0 };
 	RTC_DateTypeDef date_now = { 0 };
 
-	if ((buf == NULL) || (count == NULL) || (*count >= max_len)) {
+	if ((buf == NULL) || (count == NULL) || (head == NULL)) {
 		return;
 	}
 
 	HAL_RTC_GetTime(&hrtc, &time_now, RTC_FORMAT_BIN);
 	HAL_RTC_GetDate(&hrtc, &date_now, RTC_FORMAT_BIN);
 
-	buf[*count].value = val;
-	buf[*count].year = date_now.Year;
-	buf[*count].month = date_now.Month;
-	buf[*count].day = date_now.Date;
-	buf[*count].hours = time_now.Hours;
-	buf[*count].minutes = time_now.Minutes;
-	buf[*count].seconds = time_now.Seconds;
-	(*count)++;
+	buf[*head].value = val;
+	buf[*head].year = date_now.Year;
+	buf[*head].month = date_now.Month;
+	buf[*head].day = date_now.Date;
+	buf[*head].hours = time_now.Hours;
+	buf[*head].minutes = time_now.Minutes;
+	buf[*head].seconds = time_now.Seconds;
+	*head = (uint16_t) ((*head + 1u) % max_len); // Wrap around: when full, the oldest record gets overwritten
+	if (*count < max_len) {
+		(*count)++;
+	}
 }
 
 void UartComm_LogStep(uint32_t step_count) {
-	record_log(s_step_logs, &s_step_log_count, MAX_STEP_LOGS, step_count);
+	record_log(s_step_logs, &s_step_log_count, &s_step_log_head, MAX_STEP_LOGS, step_count);
 }
 
 void UartComm_LogHr(uint32_t bpm) {
-	record_log(s_hr_logs, &s_hr_log_count, MAX_HR_LOGS, bpm);
+	record_log(s_hr_logs, &s_hr_log_count, &s_hr_log_head, MAX_HR_LOGS, bpm);
 }
 
 void UartComm_ResetStepLogs(void) {
 	s_step_log_count = 0u;
+	s_step_log_head = 0u;
 }
