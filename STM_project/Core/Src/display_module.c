@@ -39,15 +39,23 @@ void display_graphics_init(void) {
     UG_FontSelect(&FONT_8X12);
 }
 
-void render_clock_frame(void)
+void render_clock_frame(uint8_t year, uint8_t month, uint8_t day,
+                        uint8_t hours, uint8_t minutes, uint8_t seconds)
 {
   gme12864_clear();
 
   UG_DrawFrame(0, 0, 127, 63, 1);
 
   char buf[32];
-  snprintf(buf, sizeof(buf), "11:22:33");
-  UG_PutString(4, 25, buf);
+
+  snprintf(buf, sizeof(buf), "%02u:%02u:%02u", (unsigned int)hours,
+           (unsigned int)minutes, (unsigned int)seconds);
+  UG_PutString(32, 18, buf);
+
+
+  snprintf(buf, sizeof(buf), "20%02u-%02u-%02u", (unsigned int)year,
+           (unsigned int)month, (unsigned int)day);
+  UG_PutString(24, 34, buf);
 
   gme12864_update();
 }
