@@ -86,6 +86,45 @@ void render_pulse_meter_frame(uint8_t bpm)
   gme12864_update();
 }
 
+void render_stats_frame(uint32_t total_steps, uint32_t steps_last_hour,
+                        uint16_t hr_count, uint8_t hr_min, uint8_t hr_avg,
+                        uint8_t hr_max, uint8_t hr_last)
+{
+  gme12864_clear();
+
+  // Smaller font: title + 4 lines fit on the screen (6x10 px -> max. 20 chars per line inside the frame)
+  UG_FontSelect(&FONT_6X10);
+
+  UG_DrawFrame(0, 0, 127, 63, 1);
+  UG_PutString(34, 2, "Statistics");
+  UG_DrawLine(0, 13, 127, 13, 1);
+
+  char buf[32];
+  snprintf(buf, sizeof(buf), "Steps total: %lu", (unsigned long)total_steps);
+  UG_PutString(4, 16, buf);
+
+  snprintf(buf, sizeof(buf), "Steps 1h:    %lu", (unsigned long)steps_last_hour);
+  UG_PutString(4, 27, buf);
+
+  if (hr_count > 0u)
+  {
+    snprintf(buf, sizeof(buf), "HR min/max: %u/%u", (unsigned int)hr_min, (unsigned int)hr_max);
+    UG_PutString(4, 38, buf);
+
+    snprintf(buf, sizeof(buf), "HR avg/last: %u/%u", (unsigned int)hr_avg, (unsigned int)hr_last);
+    UG_PutString(4, 49, buf);
+  }
+  else
+  {
+    UG_PutString(4, 38, "HR: no data");
+  }
+
+  // Restore the default font of the other screens
+  UG_FontSelect(&FONT_8X12);
+
+  gme12864_update();
+}
+
 void render_sample_screen(void) {
     // 1. Clear the local framebuffer
     gme12864_clear();

@@ -20,6 +20,15 @@ typedef struct {
 	uint8_t seconds;     // Másodperc (0-59)
 } LogRecord_t;
 
+typedef struct {
+	uint32_t steps_last_hour; // Steps within the last 60 min of the step log
+	uint16_t hr_count;        // Number of heart rate records (0: no heart rate statistics)
+	uint8_t hr_min;           // Heart rate min / max / average of all records (BPM)
+	uint8_t hr_max;
+	uint8_t hr_avg;
+	uint8_t hr_last;          // Newest heart rate record (BPM)
+} LogStats_t;
+
 extern UART_HandleTypeDef huart2;
 extern RTC_HandleTypeDef hrtc;
 
@@ -31,5 +40,6 @@ void UartComm_Process(void);
 void UartComm_LogStep(uint32_t step_count);
 void UartComm_LogHr(uint32_t bpm);
 void UartComm_ResetStepLogs(void);
+void UartComm_GetStats(LogStats_t *stats);
 
 #endif /* INC_UART_COMM_H_ */

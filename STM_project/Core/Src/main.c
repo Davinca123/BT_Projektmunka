@@ -616,6 +616,7 @@ void StartMeasureManagerTask(void *argument) {
 
 	uint32_t last_steps = UINT32_MAX; // Force sending the first values to the display
 	uint32_t last_bpm = UINT32_MAX;
+	uint32_t last_log_total = UINT32_MAX;
 	s_disp_msg_t msg;
 
 	// Step logging: running total since power-on, only ever increases (the reset button does not touch it).
@@ -690,6 +691,13 @@ void StartMeasureManagerTask(void *argument) {
 			if (osMessageQueuePut(displayQueueHandle, &msg, 0, 0) == osOK)
 				last_bpm = bpm;
 		}
+
+		if (log_total_steps != last_log_total) {
+			msg.type = DISP_MSG_TOTAL_STEPS;
+			msg.value = log_total_steps;
+			if (osMessageQueuePut(displayQueueHandle, &msg, 0, 0) == osOK)
+				last_log_total = log_total_steps;
+		}
 	}
 	/* USER CODE END StartMeasureManagerTask */
 }
@@ -709,6 +717,7 @@ void StartDisplayTask(void *argument) {
 	e_disp_mode_t display_mode = DISP_MODE_PULSE_METER;
 	uint32_t step_count = 0;  // Latest values received from the measure task
 	uint8_t bpm = 0;
+	uint32_t total_steps = 0; // Steps since power-on (statistics screen)
 	s_disp_msg_t msg;
 	/* Infinite loop */
 	for (;;) {
@@ -740,6 +749,17 @@ void StartDisplayTask(void *argument) {
 			render_pulse_meter_frame(bpm);
 			break;
 
+		case DISP_MODE_STATS: {
+			LogStats_t stats;
+
+			// Statistics from the logs; redrawn every DISPLAY_REFRESH_MS, so new log records show up
+			UartComm_GetStats(&stats);
+			render_stats_frame(total_steps, stats.steps_last_hour,
+					stats.hr_count, stats.hr_min, stats.hr_avg, stats.hr_max,
+					stats.hr_last);
+			break;
+		}
+
 		default:
 			break;
 		}
@@ -755,6 +775,10 @@ void StartDisplayTask(void *argument) {
 
 			case DISP_MSG_BPM:
 				bpm = (uint8_t) msg.value;
+				break;
+
+			case DISP_MSG_TOTAL_STEPS:
+				total_steps = msg.value;
 				break;
 
 			case DISP_MSG_MODE_NEXT:
