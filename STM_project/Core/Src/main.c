@@ -45,6 +45,10 @@
 
 #define DISPLAY_REFRESH_MS    1000u  // Redraw period without new messages (clock)
 #define BTN_DEBOUNCE_MS       200u   // Ignore further edges of a button for 200 ms after a press
+
+#define TICKS_PER_SEC          100u                         // TIM6 tick: 10 ms
+#define LOG_STEP_PERIOD_TICKS  (10u * 60u * TICKS_PER_SEC)  // Step log: every 10 min
+#define LOG_HR_PERIOD_TICKS    (20u * TICKS_PER_SEC)        // Heart rate log: every 20 s during a measurement
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -82,7 +86,9 @@ const osMessageQueueAttr_t displayQueue_attributes = { .name = "displayQueue" };
 osMutexId_t mutexI2cHandle;
 const osMutexAttr_t mutexI2c_attributes = { .name = "mutexI2c" };
 /* USER CODE BEGIN PV */
-
+// 10 ms tick counter, advanced in the TIM6 interrupt. Time base for logging:
+// it never loses ticks, even if MeasureManagerT is delayed (e.g. waiting for the I2C mutex)
+volatile uint32_t g_tick_10ms = 0u;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -611,6 +617,16 @@ void StartMeasureManagerTask(void *argument) {
 	uint32_t last_steps = UINT32_MAX; // Force sending the first values to the display
 	uint32_t last_bpm = UINT32_MAX;
 	s_disp_msg_t msg;
+
+	// Step logging: running total since power-on, only ever increases (the reset button does not touch it).
+	// The PC app computes the steps per window/hour from the difference of consecutive records.
+	uint32_t prev_total_steps = 0u;
+	uint32_t log_total_steps = 0u;
+	uint32_t step_log_start = g_tick_10ms;
+
+	// Heart rate logging: every 20 s while a measurement is running (valid BPM)
+	uint8_t hr_measuring = 0u;
+	uint32_t hr_log_start = 0u;
 	/* Infinite loop */
 	for (;;) {
 		// Sleep until TIM6 signals the next 10 ms tick or the reset button was pressed
@@ -620,10 +636,10 @@ void StartMeasureManagerTask(void *argument) {
 		if (flags & osFlagsError)
 			continue;
 
-		// Reset step_count if the reset button was pressed
+		// Reset the displayed step total if the reset button was pressed (the step log keeps its history)
 		if (flags & FLAG_STEP_RESET) {
 			set_step_count(&step_hnd, 0);
-			UartComm_ResetStepLogs();
+			prev_total_steps = 0u;
 		}
 
 		if (flags & FLAG_MEASURE_TICK) {
@@ -631,25 +647,44 @@ void StartMeasureManagerTask(void *argument) {
 			calc_bpm(&pulse_hnd);
 		}
 
-		// Send values to the display only if they changed (timeout 0: never block the measurement)
 		uint32_t steps = get_step_count(&step_hnd);
+		uint32_t bpm = get_bpm(&pulse_hnd);
+		uint32_t now = g_tick_10ms;
+
+		// Add the new steps to the log total (independent of the displayed total and its reset)
+		if (steps > prev_total_steps) {
+			log_total_steps += steps - prev_total_steps;
+		}
+		prev_total_steps = steps;
+
+		// Step log every 10 min: running total
+		if ((now - step_log_start) >= LOG_STEP_PERIOD_TICKS) {
+			UartComm_LogStep(log_total_steps);
+			step_log_start += LOG_STEP_PERIOD_TICKS; // fixed 10 min grid, no drift
+		}
+
+		// Heart rate log every 20 s while a measurement is running (bpm > 0: finger on and valid beats)
+		if (bpm > 0u) {
+			if (hr_measuring == 0u) {
+				hr_measuring = 1u;
+				hr_log_start = now; // first log 20 s after the measurement started
+			} else if ((now - hr_log_start) >= LOG_HR_PERIOD_TICKS) {
+				UartComm_LogHr(bpm);
+				hr_log_start += LOG_HR_PERIOD_TICKS;
+			}
+		} else {
+			hr_measuring = 0u; // finger removed: the next measurement starts a new 20 s period
+		}
+
+		// Send values to the display only if they changed (timeout 0: never block the measurement)
 		if (steps != last_steps) {
-
-			UartComm_LogStep(steps);
-
 			msg.type = DISP_MSG_STEPS;
 			msg.value = steps;
 			if (osMessageQueuePut(displayQueueHandle, &msg, 0, 0) == osOK)
 				last_steps = steps; // retry next tick if full
 		}
 
-		uint32_t bpm = get_bpm(&pulse_hnd);
 		if (bpm != last_bpm) {
-
-			if (bpm > 0u) {
-				UartComm_LogHr(bpm);
-			}
-
 			msg.type = DISP_MSG_BPM;
 			msg.value = bpm;
 			if (osMessageQueuePut(displayQueueHandle, &msg, 0, 0) == osOK)
@@ -732,6 +767,7 @@ void StartDisplayTask(void *argument) {
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 	/* USER CODE BEGIN Callback 0 */
 	if (htim->Instance == TIM6) {
+		g_tick_10ms++;
 		osThreadFlagsSet(MeasureManagerTHandle, FLAG_MEASURE_TICK);
 	}
 	/* USER CODE END Callback 0 */
