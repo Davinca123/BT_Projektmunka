@@ -49,6 +49,9 @@
 #define TICKS_PER_SEC          100u                         // TIM6 tick: 10 ms
 #define LOG_STEP_PERIOD_TICKS  (10u * 60u * TICKS_PER_SEC)  // Step log: every 10 min
 #define LOG_HR_PERIOD_TICKS    (20u * TICKS_PER_SEC)        // Heart rate log: every 20 s during a measurement
+
+#define PULSE_GRAPH_DIV        4u    // Live pulse graph: every 4th 10 ms tick -> 25 samples/s (~5 s on screen)
+#define PULSE_GRAPH_REFRESH_MS 100u  // Pulse screen redraw period (~10 frames/s)
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -89,6 +92,11 @@ const osMutexAttr_t mutexI2c_attributes = { .name = "mutexI2c" };
 // 10 ms tick counter, advanced in the TIM6 interrupt. Time base for logging:
 // it never loses ticks, even if MeasureManagerT is delayed (e.g. waiting for the I2C mutex)
 volatile uint32_t g_tick_10ms = 0u;
+
+// Live pulse graph ring buffer: written by MeasureManagerT, read by DisplayTask
+static int16_t s_pulse_graph[PULSE_GRAPH_WIDTH];
+static uint16_t s_pulse_graph_head = 0u;  // Write pointer: index of the next sample
+static uint16_t s_pulse_graph_count = 0u; // Number of valid samples
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -146,6 +154,47 @@ void port_time_delay(uint32_t delay_ms) {
 
 uint32_t get_systick(void) {
 	return HAL_GetTick();
+}
+
+/*******************************************************************************
+ ************************** LIVE PULSE GRAPH BUFFER *****************************
+ ******************************************************************************/
+// The scheduler is locked only for the short buffer update / copy, so the display never sees a half-updated buffer
+static void pulse_graph_push(float value) {
+	if (value > 32767.0f) {
+		value = 32767.0f;
+	} else if (value < -32768.0f) {
+		value = -32768.0f;
+	}
+
+	osKernelLock();
+	s_pulse_graph[s_pulse_graph_head] = (int16_t) value;
+	s_pulse_graph_head = (uint16_t) ((s_pulse_graph_head + 1u)
+			% PULSE_GRAPH_WIDTH);
+	if (s_pulse_graph_count < PULSE_GRAPH_WIDTH) {
+		s_pulse_graph_count++;
+	}
+	osKernelUnlock();
+}
+
+static void pulse_graph_clear(void) {
+	osKernelLock();
+	s_pulse_graph_head = 0u;
+	s_pulse_graph_count = 0u;
+	osKernelUnlock();
+}
+
+// Copies the samples from the oldest to the newest into dst (PULSE_GRAPH_WIDTH elements), returns their number
+static uint16_t pulse_graph_copy(int16_t *dst) {
+	osKernelLock();
+	uint16_t count = s_pulse_graph_count;
+	uint16_t oldest = (uint16_t) ((s_pulse_graph_head + PULSE_GRAPH_WIDTH
+			- count) % PULSE_GRAPH_WIDTH);
+	for (uint16_t i = 0u; i < count; i++) {
+		dst[i] = s_pulse_graph[(oldest + i) % PULSE_GRAPH_WIDTH];
+	}
+	osKernelUnlock();
+	return count;
 }
 
 /* USER CODE END 0 */
@@ -628,6 +677,8 @@ void StartMeasureManagerTask(void *argument) {
 	// Heart rate logging: every 20 s while a measurement is running (valid BPM)
 	uint8_t hr_measuring = 0u;
 	uint32_t hr_log_start = 0u;
+
+	uint8_t graph_div = 0u; // Live pulse graph decimation counter
 	/* Infinite loop */
 	for (;;) {
 		// Sleep until TIM6 signals the next 10 ms tick or the reset button was pressed
@@ -646,6 +697,16 @@ void StartMeasureManagerTask(void *argument) {
 		if (flags & FLAG_MEASURE_TICK) {
 			calc_step(&step_hnd);
 			calc_bpm(&pulse_hnd);
+
+			// Live pulse graph: store every 4th value of the filtered signal while a finger is on
+			if (get_finger_on(&pulse_hnd)) {
+				if (++graph_div >= PULSE_GRAPH_DIV) {
+					graph_div = 0u;
+					pulse_graph_push(get_pulse_signal(&pulse_hnd));
+				}
+			} else if (s_pulse_graph_count != 0u) {
+				pulse_graph_clear(); // finger removed: the next measurement starts with an empty graph
+			}
 		}
 
 		uint32_t steps = get_step_count(&step_hnd);
@@ -718,6 +779,7 @@ void StartDisplayTask(void *argument) {
 	uint32_t step_count = 0;  // Latest values received from the measure task
 	uint8_t bpm = 0;
 	uint32_t total_steps = 0; // Steps since power-on (statistics screen)
+	static int16_t pulse_graph[PULSE_GRAPH_WIDTH]; // Snapshot of the live pulse graph (static: not on the task stack)
 	s_disp_msg_t msg;
 	/* Infinite loop */
 	for (;;) {
@@ -745,9 +807,12 @@ void StartDisplayTask(void *argument) {
 			render_step_counter_frame(step_count);
 			break;
 
-		case DISP_MODE_PULSE_METER:
-			render_pulse_meter_frame(bpm);
+		case DISP_MODE_PULSE_METER: {
+			uint16_t count = pulse_graph_copy(pulse_graph);
+			render_pulse_meter_frame(bpm, pulse_graph, count);
+			timeout = PULSE_GRAPH_REFRESH_MS; // Live graph: redraw ~10 times per second
 			break;
+		}
 
 		case DISP_MODE_STATS: {
 			LogStats_t stats;

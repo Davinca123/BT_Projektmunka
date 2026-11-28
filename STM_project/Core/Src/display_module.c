@@ -8,6 +8,7 @@
 #include "stdio.h"
 #include <display_driver.h>
 #include "ugui.h"
+#include "display_module.h"
 
 // Gui instance
 UG_GUI gui;
@@ -73,15 +74,69 @@ void render_step_counter_frame(uint32_t step_count)
   gme12864_update();
 }
 
-void render_pulse_meter_frame(uint8_t bpm)
+// Live graph area below the "Pulse: xx" text, inside the frame
+#define GRAPH_LEFT        1
+#define GRAPH_TOP         17
+#define GRAPH_BOTTOM      61
+#define GRAPH_MIN_RANGE   100  // Min. vertical scale, so noise without beats is not zoomed to full height
+
+// samples: filtered pulse signal from the oldest to the newest (max. PULSE_GRAPH_WIDTH), count < 2: no finger
+void render_pulse_meter_frame(uint8_t bpm, const int16_t *samples, uint16_t count)
 {
   gme12864_clear();
 
   UG_DrawFrame(0, 0, 127, 63, 1);
 
   char buf[32];
-  snprintf(buf, sizeof(buf), "Pulse: %u", (unsigned int)bpm);
-  UG_PutString(4, 25, buf);
+  if (bpm > 0u)
+  {
+    snprintf(buf, sizeof(buf), "Pulse: %u", (unsigned int)bpm);
+  }
+  else
+  {
+    snprintf(buf, sizeof(buf), "Pulse: --"); // No valid BPM yet
+  }
+  UG_PutString(4, 3, buf);
+
+  if ((samples == NULL) || (count < 2u))
+  {
+    UG_PutString(16, 34, "Place finger");
+  }
+  else
+  {
+    if (count > PULSE_GRAPH_WIDTH)
+    {
+      count = PULSE_GRAPH_WIDTH;
+    }
+
+    // Auto scale to the visible samples
+    int32_t min = samples[0];
+    int32_t max = samples[0];
+    for (uint16_t i = 1u; i < count; i++)
+    {
+      if (samples[i] < min) min = samples[i];
+      if (samples[i] > max) max = samples[i];
+    }
+    int32_t range = max - min;
+    if (range < GRAPH_MIN_RANGE)
+    {
+      min = ((min + max) / 2) - (GRAPH_MIN_RANGE / 2);
+      range = GRAPH_MIN_RANGE;
+    }
+
+    // Newest sample at the right edge, the graph scrolls to the left
+    int32_t x0 = GRAPH_LEFT + (int32_t)(PULSE_GRAPH_WIDTH - count);
+    int32_t prev_x = x0;
+    int32_t prev_y = GRAPH_BOTTOM - (((samples[0] - min) * (GRAPH_BOTTOM - GRAPH_TOP)) / range);
+    for (uint16_t i = 1u; i < count; i++)
+    {
+      int32_t x = x0 + i;
+      int32_t y = GRAPH_BOTTOM - (((samples[i] - min) * (GRAPH_BOTTOM - GRAPH_TOP)) / range);
+      UG_DrawLine((UG_S16)prev_x, (UG_S16)prev_y, (UG_S16)x, (UG_S16)y, 1);
+      prev_x = x;
+      prev_y = y;
+    }
+  }
 
   gme12864_update();
 }

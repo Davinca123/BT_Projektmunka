@@ -26,6 +26,7 @@ void init_pulse_meter(s_pulse_meter_handle_t* hnd)
   hnd->last_beat_time = 0;  // Last heartbeat time
   hnd->sample_count = 0;     // Sample counter time base
   hnd->bpm = 0;              // Pulse in BPM
+  hnd->is_finger_on = 0;     // No finger detected yet
 }
 
 
@@ -36,11 +37,28 @@ uint8_t get_bpm(s_pulse_meter_handle_t* hnd)
 }
 
 
+uint8_t get_finger_on(s_pulse_meter_handle_t* hnd)
+{
+  if (hnd == NULL) return 0;
+  return hnd->is_finger_on;
+}
+
+
+// Filtered pulse signal (AC component, beats are positive peaks), e.g. for the live graph
+float get_pulse_signal(s_pulse_meter_handle_t* hnd)
+{
+  if (hnd == NULL) return 0.0f;
+  return hnd->ir_ac_filtered;
+}
+
+
 static void process_ir_sample(s_pulse_meter_handle_t* hnd, uint16_t ir_raw, uint8_t is_finger_on)
 {
   // Increment own clock: one tick per sensor sample (100 Hz -> 10 ms)
   hnd->sample_count++;
   uint32_t system_ticks = hnd->sample_count;
+
+  hnd->is_finger_on = is_finger_on;
 
   // BPM calculation if finger is on
   if (is_finger_on == 1)
