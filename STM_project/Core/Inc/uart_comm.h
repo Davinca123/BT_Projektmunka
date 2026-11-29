@@ -10,6 +10,8 @@
 #define REQ_ALL_FLAG_MASK    0x01u
 #define TIME_FLAG_MASK       0x02u
 
+#define STEP_LOGS_PER_HOUR   6u // One step record every 10 min
+
 typedef struct {
 	uint32_t value;      // Lépésszám (kumulatív) vagy Pulzus (BPM)
 	uint8_t year;        // Év (pl. 26 -> 2026)
@@ -41,5 +43,6 @@ void UartComm_LogStep(uint32_t step_count);
 void UartComm_LogHr(uint32_t bpm);
 void UartComm_ResetStepLogs(void);
 void UartComm_GetStats(LogStats_t *stats);
+void UartComm_LoadDummyData(void);
 
 #endif /* INC_UART_COMM_H_ */

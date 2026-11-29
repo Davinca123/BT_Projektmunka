@@ -87,7 +87,7 @@ const osThreadAttr_t MeasureManagerT_attributes = {
 osThreadId_t DisplayTaskHandle;
 const osThreadAttr_t DisplayTask_attributes = {
   .name = "DisplayTask",
-  .stack_size = 256 * 4,
+  .stack_size = 512 * 4,
   .priority = (osPriority_t) osPriorityBelowNormal,
 };
 /* Definitions for displayQueue */
@@ -248,6 +248,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
 	HAL_TIM_Base_Start_IT(&htim6);
 	HAL_UART_Receive_DMA(&huart2, g_uart_rx_char, 1u);
+	UartComm_LoadDummyData();
   /* USER CODE END 2 */
 
   /* Init scheduler */
