@@ -47,8 +47,8 @@
 #define BTN_DEBOUNCE_MS       200u   // Ignore further edges of a button for 200 ms after a press
 
 #define TICKS_PER_SEC          100u                         // TIM6 tick: 10 ms
-#define LOG_STEP_PERIOD_TICKS  (10u * 60u * TICKS_PER_SEC)  // Step log: every 10 min
-#define LOG_HR_PERIOD_TICKS    (20u * TICKS_PER_SEC)        // Heart rate log: every 20 s during a measurement
+#define LOG_STEP_PERIOD_TICKS  (1u * 60u * TICKS_PER_SEC)  // Step log: every 10 min
+#define LOG_HR_PERIOD_TICKS    (5u * TICKS_PER_SEC)        // Heart rate log: every 20 s during a measurement
 
 #define PULSE_GRAPH_DIV        4u    // Live pulse graph: every 4th 10 ms tick -> 25 samples/s (~5 s on screen)
 #define PULSE_GRAPH_REFRESH_MS 100u  // Pulse screen redraw period (~10 frames/s)

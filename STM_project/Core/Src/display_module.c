@@ -148,7 +148,7 @@ void render_stats_frame(uint32_t total_steps, uint32_t steps_last_hour,
   gme12864_clear();
 
   // Smaller font: title + 4 lines fit on the screen (6x10 px -> max. 20 chars per line inside the frame)
-  UG_FontSelect(&FONT_6X10);
+  UG_FontSelect(&FONT_6X8);
 
   UG_DrawFrame(0, 0, 127, 63, 1);
   UG_PutString(34, 2, "Statistics");
@@ -158,7 +158,7 @@ void render_stats_frame(uint32_t total_steps, uint32_t steps_last_hour,
   snprintf(buf, sizeof(buf), "Steps total: %lu", (unsigned long)total_steps);
   UG_PutString(4, 16, buf);
 
-  snprintf(buf, sizeof(buf), "Steps 1h:    %lu", (unsigned long)steps_last_hour);
+  snprintf(buf, sizeof(buf), "Steps 1h: %lu", (unsigned long)steps_last_hour);
   UG_PutString(4, 27, buf);
 
   if (hr_count > 0u)
@@ -166,7 +166,7 @@ void render_stats_frame(uint32_t total_steps, uint32_t steps_last_hour,
     snprintf(buf, sizeof(buf), "HR min/max: %u/%u", (unsigned int)hr_min, (unsigned int)hr_max);
     UG_PutString(4, 38, buf);
 
-    snprintf(buf, sizeof(buf), "HR avg/last: %u/%u", (unsigned int)hr_avg, (unsigned int)hr_last);
+    snprintf(buf, sizeof(buf), "HR a/l: %u/%u", (unsigned int)hr_avg, (unsigned int)hr_last);
     UG_PutString(4, 49, buf);
   }
   else

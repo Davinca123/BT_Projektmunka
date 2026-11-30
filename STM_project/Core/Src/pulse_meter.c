@@ -11,7 +11,7 @@
 #include "pulse_meter.h"
 #include "ir_sensor.h"
 
-#define PEAK_DETECTION_THRESHOLD 120.0f
+#define PEAK_DETECTION_THRESHOLD 100.0f
 
 
 void init_pulse_meter(s_pulse_meter_handle_t* hnd)

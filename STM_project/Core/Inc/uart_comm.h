@@ -10,7 +10,7 @@
 #define REQ_ALL_FLAG_MASK    0x01u
 #define TIME_FLAG_MASK       0x02u
 
-#define STEP_LOGS_PER_HOUR   6u // One step record every 10 min
+#define STEP_LOGS_PER_HOUR   60u // One step record every 10 min
 
 typedef struct {
 	uint32_t value;      // Lépésszám (kumulatív) vagy Pulzus (BPM)

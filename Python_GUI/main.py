@@ -11,8 +11,10 @@ from matplotlib.figure import Figure
 try:
     from tkcalendar import DateEntry
     HAS_TKCALENDAR = True
-except ImportError:
-    HAS_TKCALENDAR = False
+except ImportError as e:
+        HAS_TKCALENDAR = False
+        print(e)
+
 
 last_rendered_date: str | None = None
 date_var: tk.StringVar | None = None
@@ -268,7 +270,7 @@ def receive_all():
         return
 
     ser.write("#1\r\n".encode("utf-8"))
-    resp = ser.readline().decode("utf-8", errors="replace").strip()s
+    resp = ser.readline().decode("utf-8", errors="replace").strip()
     if not resp:
         output_string.set("No data")
         return
